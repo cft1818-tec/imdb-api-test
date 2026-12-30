@@ -1,0 +1,422 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IMDb API Test | UNIPLAY</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      background: #090909;
+      color: #fff;
+      font-family: Arial, sans-serif;
+      padding: 35px 16px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 760px;
+      margin: auto;
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 30px;
+    }
+
+    .header h1 {
+      font-size: 30px;
+      letter-spacing: 2px;
+    }
+
+    .header h1 span {
+      color: #f5c518;
+    }
+
+    .header p {
+      color: #999;
+      font-size: 13px;
+      margin-top: 10px;
+    }
+
+    .search-box {
+      position: relative;
+      margin-bottom: 15px;
+    }
+
+    #searchInput {
+      width: 100%;
+      padding: 17px 50px 17px 18px;
+      border: 1px solid #333;
+      border-radius: 12px;
+      background: #171717;
+      color: white;
+      outline: none;
+      font-size: 16px;
+    }
+
+    #searchInput:focus {
+      border-color: #f5c518;
+    }
+
+    #searchInput::placeholder {
+      color: #777;
+    }
+
+    #clearBtn {
+      position: absolute;
+      right: 15px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      color: #aaa;
+      font-size: 20px;
+      cursor: pointer;
+    }
+
+    .status {
+      background: #151515;
+      border: 1px solid #292929;
+      border-radius: 10px;
+      padding: 13px;
+      margin-bottom: 20px;
+      font-size: 13px;
+      color: #aaa;
+      line-height: 1.7;
+      overflow-wrap: anywhere;
+    }
+
+    .status strong {
+      color: white;
+    }
+
+    .status.success {
+      border-color: #176b3a;
+    }
+
+    .status.error {
+      border-color: #a52a2a;
+    }
+
+    .results {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .result {
+      display: flex;
+      gap: 15px;
+      background: #151515;
+      border: 1px solid #292929;
+      border-radius: 12px;
+      padding: 12px;
+      min-height: 120px;
+    }
+
+    .poster {
+      width: 76px;
+      height: 105px;
+      object-fit: cover;
+      border-radius: 7px;
+      background: #252525;
+      flex-shrink: 0;
+    }
+
+    .details {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .title {
+      font-size: 15px;
+      font-weight: bold;
+      line-height: 1.4;
+      margin: 4px 0 8px;
+    }
+
+    .meta {
+      color: #aaa;
+      font-size: 12px;
+      line-height: 1.8;
+    }
+
+    .imdb-id {
+      color: #f5c518;
+      font-size: 12px;
+      margin-top: 7px;
+      overflow-wrap: anywhere;
+    }
+
+    .empty {
+      text-align: center;
+      padding: 35px 15px;
+      color: #777;
+      font-size: 14px;
+    }
+
+    .footer {
+      text-align: center;
+      color: #555;
+      font-size: 11px;
+      margin-top: 35px;
+    }
+
+    @media (max-width: 480px) {
+      body {
+        padding: 25px 12px;
+      }
+
+      .header h1 {
+        font-size: 25px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <main class="container">
+
+    <header class="header">
+      <h1><span>IMDb</span> API TEST</h1>
+      <p>Live title suggestion and CORS testing</p>
+    </header>
+
+    <div class="search-box">
+      <input
+        type="search"
+        id="searchInput"
+        placeholder="Search movies, series, anime..."
+        autocomplete="off"
+      >
+
+      <button id="clearBtn" type="button" aria-label="Clear search">
+        ×
+      </button>
+    </div>
+
+    <section id="status" class="status">
+      <strong>Status:</strong> Waiting for search...<br>
+      <strong>API:</strong> IMDb Suggestion API<br>
+      <strong>Mode:</strong> Direct browser fetch
+    </section>
+
+    <section id="results" class="results">
+      <div class="empty">
+        Type at least 2 characters to test IMDb API.
+      </div>
+    </section>
+
+    <footer class="footer">
+      UNIPLAY Development · IMDb API Connectivity Test
+    </footer>
+
+  </main>
+
+  <script>
+    const API_BASE =
+      "https://v3.sg.media-imdb.com/suggestion/titles/x/";
+
+    const input = document.getElementById("searchInput");
+    const clearBtn = document.getElementById("clearBtn");
+    const statusBox = document.getElementById("status");
+    const resultsBox = document.getElementById("results");
+
+    let debounceTimer;
+    let activeController = null;
+
+    function setStatus(message, type = "") {
+      statusBox.className = "status " + type;
+      statusBox.replaceChildren();
+
+      const line = document.createElement("div");
+      line.textContent = message;
+      statusBox.appendChild(line);
+    }
+
+    function addStatusLine(label, value) {
+      const line = document.createElement("div");
+      const strong = document.createElement("strong");
+
+      strong.textContent = label + ": ";
+      line.append(strong, document.createTextNode(value));
+      statusBox.appendChild(line);
+    }
+
+    function showEmpty(message) {
+      resultsBox.replaceChildren();
+
+      const div = document.createElement("div");
+      div.className = "empty";
+      div.textContent = message;
+
+      resultsBox.appendChild(div);
+    }
+
+    function renderResults(items) {
+      resultsBox.replaceChildren();
+
+      if (!items || items.length === 0) {
+        showEmpty("No results found.");
+        return;
+      }
+
+      items.slice(0, 10).forEach(item => {
+        const card = document.createElement("article");
+        card.className = "result";
+
+        const poster = document.createElement("img");
+        poster.className = "poster";
+        poster.alt = item.l || "IMDb poster";
+        poster.loading = "lazy";
+
+        poster.src = item.i?.imageUrl || "";
+        poster.onerror = () => {
+          poster.removeAttribute("src");
+          poster.alt = "No poster";
+        };
+
+        const details = document.createElement("div");
+        details.className = "details";
+
+        const title = document.createElement("div");
+        title.className = "title";
+        title.textContent = item.l || "Unknown title";
+
+        const meta = document.createElement("div");
+        meta.className = "meta";
+
+        const year = item.y || "Year unavailable";
+        const type = item.q || item.qid || "Unknown type";
+        const cast = item.s || "Cast unavailable";
+
+        meta.textContent =
+          "Year: " + year + " | Type: " + type +
+          " | Cast: " + cast;
+
+        const imdbId = document.createElement("div");
+        imdbId.className = "imdb-id";
+        imdbId.textContent = "IMDb ID: " + (item.id || "N/A");
+
+        details.append(title, meta, imdbId);
+        card.append(poster, details);
+        resultsBox.appendChild(card);
+      });
+    }
+
+    async function searchIMDb(query) {
+      if (activeController) {
+        activeController.abort();
+      }
+
+      const controller = new AbortController();
+      activeController = controller;
+
+      const startTime = performance.now();
+
+      const url = API_BASE + encodeURIComponent(query) + ".json";
+
+      setStatus("Loading IMDb suggestions...", "");
+
+      addStatusLine("Query", query);
+      addStatusLine("Request", url);
+
+      try {
+        const response = await fetch(url, {
+          method: "GET",
+          signal: controller.signal
+        });
+
+        const elapsed = Math.round(
+          performance.now() - startTime
+        );
+
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status);
+        }
+
+        const data = await response.json();
+
+        if (controller !== activeController) return;
+
+        setStatus("IMDb API request successful!", "success");
+
+        addStatusLine("HTTP Status", response.status);
+        addStatusLine("Response Time", elapsed + " ms");
+        addStatusLine("Results", (data.d || []).length);
+        addStatusLine("Origin", location.origin);
+        addStatusLine("CORS", "Browser fetch permitted");
+
+        renderResults(data.d || []);
+
+      } catch (error) {
+        if (error.name === "AbortError") return;
+
+        if (controller !== activeController) return;
+
+        setStatus("IMDb API request failed!", "error");
+
+        addStatusLine("Error", error.message);
+        addStatusLine("Origin", location.origin);
+        addStatusLine(
+          "Possible cause",
+          "CORS restriction or network error"
+        );
+
+        showEmpty(
+          "Request failed. Check the browser console for details."
+        );
+
+        console.error("IMDb API Error:", error);
+      }
+    }
+
+    input.addEventListener("input", () => {
+      const query = input.value.trim();
+
+      clearTimeout(debounceTimer);
+
+      if (activeController) {
+        activeController.abort();
+        activeController = null;
+      }
+
+      if (query.length < 2) {
+        setStatus("Waiting for search...", "");
+        showEmpty("Type at least 2 characters.");
+        return;
+      }
+
+      debounceTimer = setTimeout(() => {
+        searchIMDb(query);
+      }, 300);
+    });
+
+    clearBtn.addEventListener("click", () => {
+      clearTimeout(debounceTimer);
+
+      if (activeController) {
+        activeController.abort();
+        activeController = null;
+      }
+
+      input.value = "";
+      input.focus();
+
+      setStatus("Search cleared.", "");
+      showEmpty("Type something to test IMDb API.");
+    });
+  </script>
+
+</body>
+</html>
